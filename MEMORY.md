@@ -72,3 +72,9 @@ General project notes (setup, verification, backends, CI) live in AGENTS.md.
 - Added `test/tests/line_repaint.ts` covering `BlockComponent`'s render optimization (`src/assets/ts/components/block.tsx`): the block repaints when the palette signature changes (e.g. `themeMode` switched to `dark`), skips re-render when nothing changed, and skips re-render when only unrelated props (a fresh `CursorsInfoTree`, a new `fetchData` closure) change identity. The component is exercised directly (`new BlockComponent(props)`, `render()` to seed the signature, then `shouldComponentUpdate(nextProps)`) — no DOM required.
 - Tests use a shared `assertEqual` helper and construct a minimal session via `InMemorySession` (same as the ezflowy variant) rather than a hand-built `ClientStore`/`Document`/`Session`; `makeProps` supplies the BlockProps without `editLocksVersion` (vimflowy's BlockProps has no such field).
 - Verified: `npm test` passed (272 Mocha tests), `npm run typecheck` clean, `npm run lint` clean.
+
+## Build tooling migration plan (2026-11-28)
+
+- `npm audit fix` was run: 86 -> 39 vulnerabilities. Remaining findings are all in react-scripts' pinned dev stack (webpack-dev-server/sockjs/uuid/webpack-dev-middleware); the only `--force` fix is `react-scripts@0.0.0` (broken stub) — do not run it.
+- Roadmap documented in `docs/roadmap.md`: Phase 1 migrates react-scripts -> Vite (keep `build/` outDir so Dockerfile/prod.ts unchanged; move index.html to root; `REACT_APP_SERVER_CONFIG` -> `VITE_SERVER_CONFIG` in `src/assets/ts/constants.ts` and Dockerfile; `react-app-env.d.ts` -> `vite-env.d.ts`; scripts `start`->`vite`, `build`->`vite build`). Phase 2 is a separate React 17 -> 18/19 bump (react-color is React-17-only and unmaintained — needs a deliberate replace/override decision; React 19 removes defaultProps on function components).
+- Mocha tests, TSLint, tsc do NOT depend on react-scripts; they survive Phase 1 untouched.
