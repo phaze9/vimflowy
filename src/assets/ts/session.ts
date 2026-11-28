@@ -310,11 +310,11 @@ export default class Session extends EventEmitter {
       return '';
     }
 
-    const lines = [selected.text];
+    const selectedLines = [selected.text];
     (selected.children || []).forEach((child) => {
-      exportListLines(child).forEach((line) => lines.push(line));
+      exportListLines(child).forEach((line) => selectedLines.push(line));
     });
-    return lines.join('\n');
+    return selectedLines.join('\n');
   }
 
   public async exportFile(type = 'json') {

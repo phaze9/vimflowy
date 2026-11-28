@@ -33,7 +33,7 @@
     },
     "scripts": {
         "postinstall": "node scripts/fix-firebase-source-maps.cjs",
-        "lint": "tslint --exclude 'node_modules/**/*' '**/*.ts' '**/*.tsx'",
+        "lint": "tslint --project tsconfig.lint.json --exclude 'node_modules/**/*' '**/*.ts' '**/*.tsx'",
         "startprod": "ts-node --compilerOptions '{\"module\":\"commonjs\"}' server/prod.ts",
         "typecheck": "tsc -p . --noEmit",
         "verify": "npm run lint && npm run typecheck && npm test",
@@ -74,6 +74,6 @@
         "ignore-styles": "^5.0.1",
         "minimist": "^1.2.2",
         "mocha": "^5.2.0",
-        "tslint": "^4.5.1"
+        "tslint": "^6.1.3"
     }
 }

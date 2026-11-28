@@ -85,6 +85,13 @@ To manually lint the project:
 
     npm run lint
 
+Linting uses TSLint 6.x with `--project tsconfig.lint.json`, which extends
+`tsconfig.json` and adds `test` to the include set so the linter covers both
+`src` and `test`. The typechecking project (`tsconfig.json`) still covers only
+`src`, so `npm run typecheck` is unaffected. Note that `tslint` is deprecated
+upstream; new style checks should go in ESLint, which is configured in
+`package.json` and is not part of the `verify` pipeline.
+
 ### Profiling
 
 For profiling, you should use browser profiling when possible.

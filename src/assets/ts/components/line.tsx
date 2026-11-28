@@ -229,13 +229,13 @@ export default class LineComponent extends React.Component<LineProps, {}> {
       };
       info.push(char_info);
     }
-    let token: Token = {
+    let initialToken: Token = {
       index: 0,
       length: lineData.length,
       text: lineData.join(''),
       info: info,
     };
-    const results = tokenizer.unfold(token);
+    const results = tokenizer.unfold(initialToken);
     return (
       <span>
         {results}

@@ -132,10 +132,10 @@ export default class Menu extends EventEmitter {
           this.emit('updated');
         }
       };
-      const results = await this.searchFn(query, isCurrent, publish);
+      const searchResults = await this.searchFn(query, isCurrent, publish);
       if (generation === this.generation) {
         this.lastQuery = query;
-        this.results = results;
+        this.results = searchResults;
         this.resultsGeneration = generation;
         this.selection = 0;
         this.searching = false;

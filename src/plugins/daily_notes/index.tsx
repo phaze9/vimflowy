@@ -195,7 +195,7 @@ class DailyNotesPlugin {
       const date = new Date(Date.parse(dateStr));
       const d = match[1].split('-');
       if (d.length === 3) {
-        const isValidDate = this.isValidDate(Number.parseInt(d[0]), Number.parseInt(d[1]), Number.parseInt(d[2]));
+        const isValidDate = this.isValidDate(Number.parseInt(d[0], 10), Number.parseInt(d[1], 10), Number.parseInt(d[2], 10));
         if (isValidDate) {
           const newDay = { id: dateStr, mark: null, date: date, node: null,  linkedNode: null };
           this.dailyMarks.push(newDay);

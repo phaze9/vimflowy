@@ -308,12 +308,12 @@ export default class BlockComponent extends React.Component<BlockProps, {}> {
       );
     }
 
-    const style = {};
+    const nodeStyle = {};
     if (cursorsTree.visual) {
-      Object.assign(style, getStyles(session.clientStore, ['theme-bg-highlight']));
+      Object.assign(nodeStyle, getStyles(session.clientStore, ['theme-bg-highlight']));
     }
     return (
-      <div className='node' style={style}>
+      <div className='node' style={nodeStyle}>
         {pathElements}
       </div>
     );
