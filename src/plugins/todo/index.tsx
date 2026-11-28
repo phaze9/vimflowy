@@ -16,7 +16,7 @@ registerPlugin(
   {
     name: pluginName,
     author: 'Jeff Wu',
-    description: `Lets you strike out bullets (by default with ctrl+enter)`,
+    description: `Lets you strike out bullets (by default with ctrl+enter or cmd+enter)`,
   },
   function(api) {
     api.registerHook('session', 'renderLineTokenHook', (tokenizer, hooksInfo) => {
@@ -99,21 +99,21 @@ registerPlugin(
     api.registerDefaultMappings(
       'NORMAL',
       {
-        'toggle-strikethrough': [['ctrl+enter']],
+        'toggle-strikethrough': [['ctrl+enter'], ['meta+enter']],
       },
     );
 
     api.registerDefaultMappings(
       'INSERT',
       {
-        'toggle-strikethrough': [['ctrl+enter', 'meta+enter']],
+        'toggle-strikethrough': [['ctrl+enter'], ['meta+enter']],
       },
     );
 
     api.registerDefaultMappings(
       'VISUAL_LINE',
       {
-        'visual-line-toggle-strikethrough': [['ctrl+enter']],
+        'visual-line-toggle-strikethrough': [['ctrl+enter'], ['meta+enter']],
       },
     );
 

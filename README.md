@@ -15,7 +15,7 @@ This is a productivity tool which draws some inspiration from workflowy and vim.
 - Workflowy features
   - tree-like outlining
   - collapsing and zooming into bullets
-  - basic text formatting, strike through task completion
+  - basic text formatting, strike through task completion (Ctrl+Enter or Cmd+Enter in NORMAL, INSERT, and VISUAL_LINE modes)
 - Vim features
   - (configurable) vim keybindings
   - modal editing
