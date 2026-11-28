@@ -60,6 +60,15 @@ If you're looking to run vimflowy for personal usage (not development), you'll w
     npm run build
     npm run startprod
 
+Note that the production build can print `Failed to parse source map` warnings
+for synthetic `[synthetic:...]` entries in `@firebase/auth`'s source maps.
+These are harmless, but the repo's `postinstall` script
+(`scripts/fix-firebase-source-maps.cjs`) embeds empty content for those entries
+so the build compiles cleanly. If dependencies were reinstalled and the warnings
+reappear, re-run it with:
+
+    node scripts/fix-firebase-source-maps.cjs
+
 Notably, you can run a SQLite backend, for persistence to your server.
 [See here for more info](storage/SQLite.md).
 

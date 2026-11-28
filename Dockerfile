@@ -6,6 +6,7 @@ ENV NPM_CONFIG_LOGLEVEL=warn
 RUN npm config set progress=false
 WORKDIR /app/
 COPY package.json package-lock.json .npmrc ./
+COPY scripts/ scripts/
 RUN npm install
 COPY . .
 RUN REACT_APP_SERVER_CONFIG='{"socketserver": true}' npm run build
@@ -13,6 +14,7 @@ RUN REACT_APP_SERVER_CONFIG='{"socketserver": true}' npm run build
 FROM node:22-alpine
 WORKDIR /app
 COPY --from=build /app/package.json /app/package-lock.json /app/.npmrc ./
+COPY --from=build /app/scripts/ scripts/
 RUN npm install --production
 RUN mkdir -p /app/build
 COPY --from=build /app/build/ /app/build
