@@ -52,3 +52,9 @@ General project notes (setup, verification, backends, CI) live in AGENTS.md.
 - The Todo plugin now toggles strikethrough with Ctrl+Enter or Cmd+Enter (meta+enter) in NORMAL, INSERT, and VISUAL_LINE modes.
 - Previously NORMAL mode had only ctrl+enter, and the INSERT binding was written as `[['ctrl+enter', 'meta+enter']]`, which actually registered a two-key sequence (ctrl+enter then meta+enter) and hung the key handler waiting for the second key. Binding format is one array per key sequence: `[['ctrl+enter'], ['meta+enter']]`.
 - Regression coverage in `test/tests/todo.ts` exercises meta+enter in NORMAL and INSERT and in VISUAL_LINE. `npm run verify` passed (TSLint, TypeScript, 269 Mocha tests).
+
+## Page breadcrumbs in edit mode (2026-11-28)
+
+- Page-top ancestor breadcrumbs, including Home, now navigate in INSERT (edit) mode as well as NORMAL mode. `SessionComponent` supplies its existing `onCrumbClick` handler in both modes; navigation continues to use `session.zoomInto()`, save, and rerender.
+- Search-result breadcrumbs remain informational and non-clickable.
+- Verified on Node 22.22.2: `npm run verify` passed TSLint, TypeScript, and all 269 Mocha tests; ESLint on the changed component and `git diff --check` passed. Browser interaction was not independently checked.
