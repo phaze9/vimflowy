@@ -12,6 +12,13 @@ breadcrumb text, and passes the cached document subtree to `BlockComponent`.
 Each block renders its own row and, when expanded, its children. The view root
 shows its children even if its stored collapsed flag is set.
 
+The session's `update()` is wrapped in `promiseDebounce`
+(`src/assets/ts/utils/functional.ts`): at most one update runs at a time and
+calls made while one is in flight coalesce into a single re-run. A rejected
+update logs through the shared logger and resets the debounce's `running` /
+`pending` flags, so a failure no longer wedges the repaint loop — the next
+trigger repaints normally.
+
 `CachedRowInfo` represents a row and its cached descendants. Document updates
 replace affected cached objects and propagate changes to ancestors. An ancestor
 whose descendants changed can retain the same `info` object for its own row.

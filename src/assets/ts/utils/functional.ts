@@ -1,6 +1,7 @@
 // grab bag of random functions, basically
 
 import * as _ from 'lodash';
+import logger from '../../../shared/utils/logger';
 
 export function id<T>(x: T): T { return x; }
 
@@ -43,6 +44,10 @@ export function promiseDebounce(fn: (...args: Array<any>) => Promise<void>) {
       } else {
         running = false;
       }
+    }, (error) => {
+      logger.error('promiseDebounce: fn rejected', error);
+      running = false;
+      pending = false;
     });
   };
   return (...args: Array<any>) => {
