@@ -502,6 +502,25 @@ export class CursorsInfoTree {
     return newChild;
   }
 
+  // Render trees are rebuilt each update; compare selection values rather than identity.
+  public sameSelection(other: CursorsInfoTree): boolean {
+    if (!this.hasSelection && !other.hasSelection) { return true; }
+    return this.cursor === other.cursor && this.visual === other.visual &&
+      Object.keys(this.selected).join(',') === Object.keys(other.selected).join(',') &&
+      this.sameChildSelections(other);
+  }
+
+  public sameChildSelections(other: CursorsInfoTree): boolean {
+    const selectedRows = (tree: CursorsInfoTree) =>
+      Object.keys(tree.children).filter((row) => tree.children[Number(row)].hasSelection);
+    const rows = selectedRows(this);
+    const otherRows = selectedRows(other);
+    return rows.length === otherRows.length && rows.every((row) => {
+      const child = other.children[Number(row)];
+      return child != null && this.children[Number(row)].sameSelection(child);
+    });
+  }
+
   private markSelected() {
     if (!this.hasSelection) {
       this.hasSelection = true;

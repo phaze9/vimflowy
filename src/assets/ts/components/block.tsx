@@ -21,7 +21,9 @@ type RowProps = {
   cursorsTree: CursorsInfoTree;
   cursorBetween: boolean;
 };
-class RowComponent extends React.Component<RowProps, {}> {
+export class RowComponent extends React.Component<RowProps, {}> {
+  private renderedTheme: string = '';
+
   private onClick: (() => void) | undefined = undefined;
   private onCharClick: ((column: Col, e: Event) => void) | undefined = undefined;
 
@@ -50,11 +52,26 @@ class RowComponent extends React.Component<RowProps, {}> {
     }
   }
 
+  public shouldComponentUpdate(next: RowProps) {
+    const previous = this.props;
+    return this.renderedTheme !== themeSignature(next.session.clientStore) ||
+      next.session !== previous.session || !next.path.is(previous.path) ||
+      next.cached.info !== previous.cached.info ||
+      next.cursorsTree.cursor !== null || previous.cursorsTree.cursor !== null ||
+      next.cursorsTree.visual !== previous.cursorsTree.visual ||
+      Object.keys(next.cursorsTree.selected).join(',') !== Object.keys(previous.cursorsTree.selected).join(',') ||
+      next.cursorBetween !== previous.cursorBetween ||
+      next.onClick !== previous.onClick || next.onCharClick !== previous.onCharClick ||
+      next.style.fontSize !== previous.style.fontSize ||
+      next.style.marginBottom !== previous.style.marginBottom;
+  }
+
   public componentWillReceiveProps(props: RowProps) {
     this.init(props);
   }
 
   public render() {
+    this.renderedTheme = themeSignature(this.props.session.clientStore);
     const session = this.props.session;
     const path = this.props.path;
     const lineData = this.props.cached.line;
@@ -141,20 +158,19 @@ type BlockProps = {
   fetchData: () => void;
 };
 export default class BlockComponent extends React.Component<BlockProps, {}> {
-  // constructor(props: BlockProps) {
-  //   super(props);
-  // }
-
   private renderedTheme: string = '';
+
+  private childrenProps: BlockProps | null = null;
+  private childrenTheme: string = '';
+  private childrenMode: string = '';
+  private childElements: Map<CachedRowInfo, {tree: CursorsInfoTree, element: React.ReactNode}> = new Map();
+  private childrenElement: React.ReactNode = null;
 
   public shouldComponentUpdate(nextProps: BlockProps) {
     if (this.renderedTheme !== themeSignature(nextProps.session.clientStore)) {
       return true;
     }
-    if (this.props.cursorsTree.hasSelection) {
-      return true;
-    }
-    if (nextProps.cursorsTree.hasSelection) {
+    if (this.props.cursorsTree.hasSelection || nextProps.cursorsTree.hasSelection) {
       return true;
     }
     if (nextProps.topLevel !== this.props.topLevel) {
@@ -233,79 +249,12 @@ export default class BlockComponent extends React.Component<BlockProps, {}> {
         </div>
       );
     } else if (children.length && ((!collapsed) || this.props.topLevel)) {
-      let childrenLoaded = true;
-      let childrenDivs = cached.children.map((cachedChild) => {
-        if (cachedChild === null) {
-          childrenLoaded = false;
-          return null;
-        }
-
-        const row = cachedChild.row;
-        const path = parent.child(row);
-
-        let cloneIcon: React.ReactNode | null = null;
-
-        const parents = cachedChild.parentRows;
-        // NOTE: this is not actually correct!
-        // should use isClone, which is different since a parent may be detached
-        if (parents.length > 1) {
-          cloneIcon = (
-            <i key='clone' className='fa fa-clone bullet clone-icon' title='Cloned'/>
-          );
-        }
-
-        const style: React.CSSProperties = {};
-
-        let icon = 'fa-circle';
-
-        let onBulletClick: (() => void) | undefined = undefined;
-        if (cachedChild.childRows.length) {
-          icon = cachedChild.collapsed ? 'fa-plus-circle' : 'fa-minus-circle';
-          const onBulletClickProp = this.props.onBulletClick;
-          if (onBulletClickProp != null) {
-            onBulletClick = () => onBulletClickProp(path);
-            style.cursor = 'pointer';
-          }
-        }
-
-        let bullet = (
-          <i className={`fa ${icon} bullet`} key='bullet'
-            style={style} onClick={onBulletClick}
-            data-ancestry={JSON.stringify(path.getAncestry())}
-          >
-          </i>
-        );
-        bullet = session.applyHook('renderBullet', bullet, { path });
-
-        return (
-          <div key={path.row}>
-            {cloneIcon}
-            {bullet}
-            <BlockComponent key='block'
-             cached={cachedChild}
-             topLevel={false}
-             cursorsTree={cursorsTree.getChild(path.row)}
-             onCharClick={this.props.onCharClick}
-             onLineClick={this.props.onLineClick}
-             onBulletClick={this.props.onBulletClick}
-             session={session} path={path}
-             cursorBetween={this.props.cursorBetween}
-             fetchData={this.props.fetchData}
-           />
-          </div>
-        );
-      });
-
-      if (!childrenLoaded) {
-        this.props.fetchData();
-        childrenDivs = [<Spinner key='spinner'/>];
-      }
-
-      pathElements.push(
-        <div key='children' className='block'>
-          {childrenDivs}
-        </div>
-      );
+      pathElements.push(this.renderChildren(cached));
+    } else {
+      // Release element trees for collapsed or removed descendants.
+      this.childrenProps = null;
+      this.childrenElement = null;
+      this.childElements.clear();
     }
 
     const nodeStyle = {};
@@ -318,4 +267,118 @@ export default class BlockComponent extends React.Component<BlockProps, {}> {
       </div>
     );
   }
+
+  private renderChildren(cached: CachedRowInfo): React.ReactNode {
+    const previous = this.childrenProps;
+    const props = this.props;
+    const theme = this.renderedTheme;
+    const reusable = previous !== null && previous.cached !== null &&
+        previous.session === props.session && previous.path.is(props.path) &&
+        previous.cursorBetween === props.cursorBetween &&
+        previous.onCharClick === props.onCharClick &&
+        previous.onLineClick === props.onLineClick &&
+        previous.onBulletClick === props.onBulletClick &&
+        this.childrenTheme === theme && this.childrenMode === props.session.mode;
+    if (reusable && previous !== null && previous.cached !== null &&
+        previous.cached.children === cached.children &&
+        !Object.keys(props.cursorsTree.children).some((row) => props.cursorsTree.children[Number(row)].hasSelection) &&
+        previous.cursorsTree.sameChildSelections(props.cursorsTree)) {
+      return this.childrenElement;
+    }
+    const session = props.session;
+    const parent = props.path;
+    const cursorsTree = props.cursorsTree;
+    const childElements = new Map<CachedRowInfo, {tree: CursorsInfoTree, element: React.ReactNode}>();
+    let childrenLoaded = true;
+    let childrenDivs = cached.children.map((cachedChild) => {
+      if (cachedChild === null) {
+        childrenLoaded = false;
+        return null;
+      }
+
+      const row = cachedChild.row;
+      const previousChild = reusable ? this.childElements.get(cachedChild) : undefined;
+      // Empty cursor branches can be shared across frames without allocating one per visible row.
+      const tree = cursorsTree.children[row] ||
+        (previousChild !== undefined && !previousChild.tree.hasSelection ?
+          previousChild.tree : cursorsTree.getChild(row));
+      if (previousChild !== undefined && !tree.hasSelection && previousChild.tree.sameSelection(tree)) {
+        childElements.set(cachedChild, previousChild);
+        return previousChild.element;
+      }
+      const path = parent.child(row);
+
+      let cloneIcon: React.ReactNode | null = null;
+
+      const parents = cachedChild.parentRows;
+      // NOTE: this is not actually correct!
+      // should use isClone, which is different since a parent may be detached
+      if (parents.length > 1) {
+        cloneIcon = (
+          <i key='clone' className='fa fa-clone bullet clone-icon' title='Cloned'/>
+        );
+      }
+
+      const style: React.CSSProperties = {};
+
+      let icon = 'fa-circle';
+
+      let onBulletClick: (() => void) | undefined = undefined;
+      if (cachedChild.childRows.length) {
+        icon = cachedChild.collapsed ? 'fa-plus-circle' : 'fa-minus-circle';
+        const onBulletClickProp = this.props.onBulletClick;
+        if (onBulletClickProp != null) {
+          onBulletClick = () => onBulletClickProp(path);
+          style.cursor = 'pointer';
+        }
+      }
+
+      let bullet = (
+        <i className={`fa ${icon} bullet`} key='bullet'
+          style={style} onClick={onBulletClick}
+          data-ancestry={JSON.stringify(path.getAncestry())}
+        >
+        </i>
+      );
+      bullet = session.applyHook('renderBullet', bullet, { path });
+
+      const element = (
+        <div key={path.row}>
+          {cloneIcon}
+          {bullet}
+          <BlockComponent key='block'
+           cached={cachedChild}
+           topLevel={false}
+           cursorsTree={tree}
+           onCharClick={this.props.onCharClick}
+           onLineClick={this.props.onLineClick}
+           onBulletClick={this.props.onBulletClick}
+           session={session} path={path}
+           cursorBetween={this.props.cursorBetween}
+           fetchData={this.props.fetchData}
+         />
+        </div>
+      );
+      childElements.set(cachedChild, {tree, element});
+      return element;
+    });
+
+    if (!childrenLoaded) {
+      this.props.fetchData();
+      childrenDivs = [<Spinner key='spinner'/>];
+    }
+
+    this.childrenElement = (
+      <div key='children' className='block'>
+        {childrenDivs}
+      </div>
+    );
+    // Do not retain a loading placeholder: a subsequent render must retry the fetch.
+    this.childrenProps = childrenLoaded ? props : null;
+    this.childrenTheme = theme;
+    this.childrenMode = props.session.mode;
+    this.childElements = childElements;
+    return this.childrenElement;
+  }
+
 }
