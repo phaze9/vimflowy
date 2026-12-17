@@ -297,6 +297,13 @@ export class ClientSocketBackend extends DataBackend {
     });
   }
 
+  public async search(query: string, root: Array<number>, caseSensitive: boolean,
+                      limit: number): Promise<Array<{path: Array<number>, matches: Array<number>}> | null> {
+    return await this.sendMessage({
+      type: 'search', query, root, caseSensitive, limit,
+    }) as any;
+  }
+
   public set(key: string, value: string): Promise<void> {
     if (this.numPendingSaves === 0) {
       this.events.emit('unsaved');

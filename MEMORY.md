@@ -21,6 +21,12 @@ General project notes (setup, verification, backends, CI) live in AGENTS.md.
 - These changes improve perceived responsiveness but do not change the remote-search architecture: socket-server and direct Firebase searches still traverse document rows through the client. A future backend search RPC and persistent index are documented as scaling directions in `docs/search.md`, not as implemented behavior.
 - Regression coverage is in `test/tests/menu_responsiveness.ts` and `test/tests/search_cache.ts`, with existing behavior covered by `test/tests/search.ts`. The progressive-navigation implementation passed `npm run verify` with 264 Mocha tests, ESLint on changed files, and `git diff --check`.
 
+## Socket-server search index (2026-12-17)
+
+- On the first client join for a document, `server/socket_server.ts` loads row text and child lists from the existing key-value backend into a per-document in-memory index. It keeps both raw and lowercase text, then updates these values when line or child-list keys are written. The index is rebuilt at server startup/join and requires no persistent storage migration.
+- The socket protocol now accepts a `search` request with query, subtree ancestry, case-sensitivity, and limit. It walks the indexed child relationships in document traversal order and returns matching paths plus character offsets in one WebSocket callback, capped at ten results. `Document.search()` uses this optional backend operation when available; local and Firebase backends retain client-side behavior.
+- Search docs are in `docs/search.md`; the README limitation now distinguishes Firebase scanning from server-indexed search. Validation on 2026-12-17: `npm run verify` passed TSLint, TypeScript, and all 279 Mocha tests. `npm run build` completed successfully with stale Browserslist data and Firebase Auth synthetic source-map warnings.
+
 ## Search result breadcrumbs (2026-11-16)
 
 - Global and local search results show a breadcrumb trail above each matching row, from the document root (home icon) through the row's parent. The matching row remains directly below the trail.

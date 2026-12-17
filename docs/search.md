@@ -40,15 +40,18 @@ do not make the scan itself indexed.
   loaded.
 - Direct Firebase search may need to fetch uncached row and tree data while
   traversing the document.
-- The socket-server backend still exposes individual key reads, so searching a
-  large, uncached remote document can require many WebSocket round trips.
+- The socket-server backend can now search its in-memory document index without
+  fetching rows individually for each query.
 
-For substantially larger remote documents, the intended next step is a search
-operation in the socket protocol backed by a long-lived server index. A
-SQLite FTS5 trigram index is a candidate because Vimflowy uses substring rather
-than word-only matching. Firebase could also be placed behind vimflowy-server,
-with the server maintaining the index and using Firebase as durable storage.
-Neither server-side indexing nor the Firebase proxy is implemented yet.
+The socket server now loads each document's rows and child lists into a
+per-document in-memory index when the first client opens it. Searches then run
+in document traversal order on the server and return up to ten matching paths
+in one WebSocket response. Line and child-list writes update the index as they
+arrive. The index is rebuilt from the existing key-value storage on server
+restart, so this does not require a storage migration. Other backends continue
+to search on the client. Socket-server searches currently return at most ten
+results; SQLite FTS5 or another persistent index may be worth considering if
+startup scans or server memory become a bottleneck.
 
 ## Implementation notes
 

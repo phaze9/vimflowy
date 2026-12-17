@@ -774,6 +774,22 @@ export default class Document extends EventEmitter {
       return results;
     }
 
+    if (candidates === undefined) {
+      const serverResults = await this.store.search(
+        query, root.getAncestry(), case_sensitive, Math.min(nresults > 0 ? nresults : 10, 10)
+      );
+      if (serverResults !== null) {
+        for (const result of serverResults) {
+          results.push({
+            path: Path.loadFromAncestry(result.path),
+            matches: result.matches,
+          });
+        }
+        results.exhaustive = serverResults.length < Math.min(nresults > 0 ? nresults : 10, 10);
+        return results;
+      }
+    }
+
     const canonicalize = (x: string) => case_sensitive ? x : x.toLowerCase();
     const query_words =
       query.split(/\s/g).filter(x => x.length).map(canonicalize);

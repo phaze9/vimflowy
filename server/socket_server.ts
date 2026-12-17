@@ -19,6 +19,66 @@ export default function makeSocketServer(server: http.Server, options: SocketSer
 
   const dbs: {[docname: string]: DataBackend} = {};
   const clients: {[docname: string]: string} = {};
+  type SearchIndex = {
+    text: {[row: number]: string},
+    normalizedText: {[row: number]: string},
+    children: {[row: number]: number[]},
+  };
+  const indexes: {[docname: string]: SearchIndex} = {};
+
+  async function getIndex(docname: string, db: DataBackend): Promise<SearchIndex> {
+    if (indexes[docname]) { return indexes[docname]; }
+    const index: SearchIndex = { text: {}, normalizedText: {}, children: {} };
+    const prefix = `${docname}save:`;
+    const lastId = Number(await db.get(`${prefix}lastID`) || '0');
+    for (let start = 0; start <= lastId; start += 500) {
+      const end = Math.min(lastId + 1, start + 500);
+      await Promise.all(Array.from({ length: end - start }, async (_, offset) => {
+        const row = start + offset;
+        const [lineValue, childrenValue] = await Promise.all([
+          db.get(`${prefix}${row}:line`), db.get(`${prefix}${row}:children`),
+        ]);
+        if (lineValue !== null) {
+          let line: any = lineValue;
+          try { line = JSON.parse(lineValue); } catch (_) { /* legacy text value */ }
+          index.text[row] = Array.isArray(line) ? line.join('') : String(line);
+          index.normalizedText[row] = index.text[row].toLowerCase();
+        }
+        if (childrenValue !== null) {
+          try { index.children[row] = JSON.parse(childrenValue); } catch (_) { index.children[row] = []; }
+        }
+      }));
+    }
+    indexes[docname] = index;
+    return index;
+  }
+
+  function search(index: SearchIndex, query: string, root: number[], caseSensitive: boolean, limit: number) {
+    const terms = query.split(/\s/g).filter(Boolean).map(term => caseSensitive ? term : term.toLowerCase());
+    const matches: Array<{path: number[], matches: number[]}> = [];
+    const ancestry = root.slice();
+    const rootRow = ancestry.length ? ancestry[ancestry.length - 1] : 0;
+    const path = ancestry.slice(0, -1);
+    const visited: {[row: number]: boolean} = {};
+    function visit(row: number) {
+      if (visited[row] || matches.length >= limit) { return; }
+      visited[row] = true;
+      const text = caseSensitive ? (index.text[row] || '') : (index.normalizedText[row] || '');
+      const offsets: number[] = [];
+      const found = terms.every(term => {
+        const at = text.indexOf(term);
+        if (at < 0) { return false; }
+        for (let i = at; i < at + term.length; i++) { offsets.push(i); }
+        return true;
+      });
+      if (found) { matches.push({ path: path.concat(row), matches: offsets }); }
+      path.push(row);
+      (index.children[row] || []).forEach(child => visit(child));
+      path.pop();
+    }
+    visit(rootRow);
+    return matches;
+  }
 
   async function getBackend(docname: string): Promise<DataBackend> {
     if (docname in dbs) {
@@ -75,6 +135,7 @@ export default function makeSocketServer(server: http.Server, options: SocketSer
         }
         authed = true;
         docname = msg.docname;
+        await getIndex(docname, await getBackend(docname));
         clients[msg.docname] = msg.clientId;
         // TODO: only broadcast to client on this document?
         broadcast({
@@ -101,9 +162,26 @@ export default function makeSocketServer(server: http.Server, options: SocketSer
         logger.debug('got', msg.key, value);
         respond({ value: value, error: null });
       } else if (msg.type === 'set') {
+        const index = await getIndex(docname, db);
+        const prefix = `${docname}save:`;
+        if (msg.key.indexOf(prefix) === 0) {
+          const match = msg.key.slice(prefix.length).match(/^(\d+):(line|children)$/);
+          if (match) {
+            const row = Number(match[1]);
+            let value: any = msg.value;
+            try { value = JSON.parse(msg.value); } catch (_) { /* legacy text value */ }
+            if (match[2] === 'line') {
+              index.text[row] = Array.isArray(value) ? value.join('') : String(value || '');
+              index.normalizedText[row] = index.text[row].toLowerCase();
+            } else if (Array.isArray(value)) { index.children[row] = value; }
+          }
+        }
         await db.set(msg.key, msg.value);
         logger.debug('set', msg.key, msg.value);
         respond({ error: null });
+      } else if (msg.type === 'search') {
+        const index = await getIndex(docname, db);
+        respond({ value: search(index, msg.query, msg.root || [], !!msg.caseSensitive, Math.min(msg.limit || 10, 10)), error: null });
       }
     });
 

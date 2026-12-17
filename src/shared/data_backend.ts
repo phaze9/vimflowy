@@ -16,6 +16,11 @@ export default class DataBackend {
   public async set(_key: string, _value: string): Promise<void> {
     throw new errors.NotImplemented();
   }
+
+  public async search(_query: string, _root: Array<number>, _caseSensitive: boolean,
+                      _limit: number): Promise<Array<{path: Array<number>, matches: Array<number>}> | null> {
+    return null;
+  }
 }
 
 export class SynchronousDataBackend {

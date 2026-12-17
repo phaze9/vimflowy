@@ -240,6 +240,11 @@ export class DocumentStore {
     this.lastId = null;
   }
 
+  public async search(query: string, root: Array<number>, caseSensitive: boolean,
+                      limit: number): Promise<Array<{path: Array<number>, matches: Array<number>}> | null> {
+    return await this.backend.search(query, root, caseSensitive, limit);
+  }
+
   private async _get<T>(
     key: string,
     default_value: T,
