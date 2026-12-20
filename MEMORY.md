@@ -27,6 +27,16 @@ General project notes (setup, verification, backends, CI) live in AGENTS.md.
 - The socket protocol now accepts a `search` request with query, subtree ancestry, case-sensitivity, and limit. It walks the indexed child relationships in document traversal order and returns matching paths plus character offsets in one WebSocket callback, capped at ten results. `Document.search()` uses this optional backend operation when available; local and Firebase backends retain client-side behavior.
 - Search docs are in `docs/search.md`; the README limitation now distinguishes Firebase scanning from server-indexed search. Validation on 2026-12-17: `npm run verify` passed TSLint, TypeScript, and all 279 Mocha tests. `npm run build` completed successfully with stale Browserslist data and Firebase Auth synthetic source-map warnings.
 
+## Socket-server search fixes (2026-12-20)
+
+- Fixed two server-side defects in `server/socket_server.ts` (both introduced by 69e437b) that made vimflowy-server search display no results. The client, WebSocket protocol, and search menu were correct throughout.
+- Result paths: `search()` prefixed every match with the search-root row, so a global search (root `[]`) returned `[0, 1]` instead of `[1]`. The client rebuilds result paths with `Path.loadFromAncestry()`, which asserts on that leading root row, so `Document.search()` threw and the menu stayed empty. `search()` now seeds `path` from the search root's own ancestry and returns `path.slice()` per match, giving complete, correctly rooted paths for both global (`/`) and subtree (`Ctrl+F`) search.
+- Index keys: the index was read from `${docname}save:` keys, but the socket `DocumentStore` is constructed without a docname (see app.tsx) and writes unprefixed `save:` keys, so every named document indexed empty and returned zero results. A `SAVE_KEY_PREFIX = 'save:'` constant is now shared by `getIndex()` and the `set` handler's index update.
+- The join/auth path called `getIndex(docname, …)` with `docname: string | null`; that type error was invisible because `tsconfig.json` includes only `src/`, so `tsc` never type-checked `server/`. It now passes `msg.docname`.
+- No row prefetch is needed from the server branch for rendering: `definitions/menu.tsx` `toMenuResults` awaits `getLine`/`getText` per result, and `getInfo()` loads each row into `document.cache` before React calls `renderHook`, so the "row wasn't cached" guard cannot fire on server results.
+- Added `test/tests/socket_search.ts`, an end-to-end regression test that boots a real `http.Server` + socket server and drives a real `ClientSocketBackend` across global, subtree, and named-document search.
+- Validation on Node 22: `npm run verify` passed TSLint, TypeScript, and all 283 Mocha tests (pre-fix the suite was 281 passing / 2 failing — the two new tests reproducing the bugs). `npm run build` compiled with the known stale-Browserslist and Firebase Auth synthetic-source-map warnings.
+
 ## Search result breadcrumbs (2026-11-16)
 
 - Global and local search results show a breadcrumb trail above each matching row, from the document root (home icon) through the row's parent. The matching row remains directly below the trail.

@@ -26,10 +26,14 @@ export default function makeSocketServer(server: http.Server, options: SocketSer
   };
   const indexes: {[docname: string]: SearchIndex} = {};
 
+  // The socket DocumentStore is created without a docname, so it writes
+  // unprefixed `save:` keys; the search index must read those same keys.
+  const SAVE_KEY_PREFIX = 'save:';
+
   async function getIndex(docname: string, db: DataBackend): Promise<SearchIndex> {
     if (indexes[docname]) { return indexes[docname]; }
     const index: SearchIndex = { text: {}, normalizedText: {}, children: {} };
-    const prefix = `${docname}save:`;
+    const prefix = SAVE_KEY_PREFIX;
     const lastId = Number(await db.get(`${prefix}lastID`) || '0');
     for (let start = 0; start <= lastId; start += 500) {
       const end = Math.min(lastId + 1, start + 500);
@@ -58,8 +62,12 @@ export default function makeSocketServer(server: http.Server, options: SocketSer
     const matches: Array<{path: number[], matches: number[]}> = [];
     const ancestry = root.slice();
     const rootRow = ancestry.length ? ancestry[ancestry.length - 1] : 0;
-    const path = ancestry.slice(0, -1);
     const visited: {[row: number]: boolean} = {};
+    // `path` tracks the absolute ancestry (getAncestry) of the row being
+    // visited, which is exactly what Path.loadFromAncestry expects on the
+    // client. It starts as the search root's own ancestry, so a global search
+    // (root = []) is not prefixed with the root row.
+    const path = ancestry.slice();
     function visit(row: number) {
       if (visited[row] || matches.length >= limit) { return; }
       visited[row] = true;
@@ -71,10 +79,12 @@ export default function makeSocketServer(server: http.Server, options: SocketSer
         for (let i = at; i < at + term.length; i++) { offsets.push(i); }
         return true;
       });
-      if (found) { matches.push({ path: path.concat(row), matches: offsets }); }
-      path.push(row);
-      (index.children[row] || []).forEach(child => visit(child));
-      path.pop();
+      if (found) { matches.push({ path: path.slice(), matches: offsets }); }
+      (index.children[row] || []).forEach(child => {
+        path.push(child);
+        visit(child);
+        path.pop();
+      });
     }
     visit(rootRow);
     return matches;
@@ -135,7 +145,7 @@ export default function makeSocketServer(server: http.Server, options: SocketSer
         }
         authed = true;
         docname = msg.docname;
-        await getIndex(docname, await getBackend(docname));
+        await getIndex(msg.docname, await getBackend(msg.docname));
         clients[msg.docname] = msg.clientId;
         // TODO: only broadcast to client on this document?
         broadcast({
@@ -163,7 +173,7 @@ export default function makeSocketServer(server: http.Server, options: SocketSer
         respond({ value: value, error: null });
       } else if (msg.type === 'set') {
         const index = await getIndex(docname, db);
-        const prefix = `${docname}save:`;
+        const prefix = SAVE_KEY_PREFIX;
         if (msg.key.indexOf(prefix) === 0) {
           const match = msg.key.slice(prefix.length).match(/^(\d+):(line|children)$/);
           if (match) {
