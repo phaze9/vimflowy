@@ -4,12 +4,12 @@ import localForage from 'localforage';
 
 import EventEmitter from '../utils/eventEmitter';
 import DataBackend, { SynchronousDataBackend } from '../../../shared/data_backend';
-import { ExtendableError } from '../../../shared/utils/errors';
+import { ExpectedError } from '../../../shared/utils/errors';
 import logger from '../../../shared/utils/logger';
 
 export type BackendType = 'local' | 'firebase' | 'inmemory' | 'socketserver';
 
-export class MultipleUsersError extends ExtendableError {
+export class MultipleUsersError extends ExpectedError {
   constructor() { super(
     'This document has been modified (in another tab) since opening it in this tab. Please refresh to continue!'
   ); }
