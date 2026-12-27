@@ -157,6 +157,7 @@ export const themes: {[key: string]: Theme} = {
 export const defaultTheme = themes.Default;
 
 // Blocks skip unrelated renders, but must repaint every color when the palette changes.
+// The work (and its cache) lives on the client store, which sees every write.
 export function themeSignature(clientStore: ClientStore): string {
-  return (Object.keys(defaultTheme) as Array<keyof Theme>).map((key) => clientStore.getClientSetting(key)).join(',');
+  return clientStore.getThemeSignature();
 }

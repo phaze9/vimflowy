@@ -69,4 +69,22 @@ describe('appearance settings', function() {
     equal(store.getClientSetting('theme-text-link'), '#abcdef');
     equal(new ClientStore(backend).getClientSetting('theme-text-link'), '#abcdef');
   });
+
+  it('caches the theme signature and invalidates it on setting writes', function() {
+    const store = new ClientStore(new SynchronousInMemory());
+    store.setClientSetting('themeMode', 'dark');
+    const signature = themeSignature(store);
+    // repeated reads without writes hit the cache
+    equal(themeSignature(store), signature);
+
+    // editing a color snapshots the palette into custom mode and repaints
+    store.setClientSetting('theme-text-link', '#123456');
+    const custom = themeSignature(store);
+    notEqual(custom, signature);
+    equal(custom.indexOf('#123456') >= 0, true);
+
+    // further custom edits change the signature again
+    store.setClientSetting('theme-bg-secondary', '#654321');
+    notEqual(themeSignature(store), custom);
+  });
 });

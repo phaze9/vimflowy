@@ -32,23 +32,45 @@ export class RowComponent extends React.Component<RowProps, {}> {
     this.init(props);
   }
 
-  private init(props: RowProps) {
-    if (props.onClick) {
-      this.onClick = () => {
-        if (!props.onClick) {
-          throw new Error('onClick disappeared');
-        }
-        props.onClick(props.path);
-      };
-    }
+  // Identity of the props the DOM handlers below wrap. Handlers are only
+  // rebuilt when what they wrap actually changes: stable identities let
+  // LineComponent cache per-column click bindings across re-renders instead
+  // of re-binding a function per character.
+  private boundOnClick: ((path: Path) => void) | undefined = undefined;
 
-    if (props.onCharClick) {
-      this.onCharClick = (column: Col, e: Event) => {
-        if (!props.onCharClick) {
-          throw new Error('onCharClick disappeared');
-        }
-        props.onCharClick(props.path, column, e);
+  private boundOnCharClick: ((path: Path, column: Col, e: Event) => void) | undefined = undefined;
+
+  private boundPath: Path | undefined = undefined;
+
+  private init(props: RowProps) {
+    const pathUnchanged = this.boundPath !== undefined && props.path.is(this.boundPath);
+    if (
+      props.onClick === this.boundOnClick &&
+      props.onCharClick === this.boundOnCharClick &&
+      pathUnchanged
+    ) {
+      return;
+    }
+    this.boundOnClick = props.onClick;
+    this.boundOnCharClick = props.onCharClick;
+    this.boundPath = props.path;
+    if (props.onClick) {
+      const onClick = props.onClick;
+      const path = props.path;
+      this.onClick = () => {
+        onClick(path);
       };
+    } else {
+      this.onClick = undefined;
+    }
+    if (props.onCharClick) {
+      const onCharClick = props.onCharClick;
+      const path = props.path;
+      this.onCharClick = (column: Col, e: Event) => {
+        onCharClick(path, column, e);
+      };
+    } else {
+      this.onCharClick = undefined;
     }
   }
 

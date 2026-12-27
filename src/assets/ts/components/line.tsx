@@ -1,5 +1,4 @@
 import * as React from 'react';
-import * as _ from 'lodash';
 
 import * as text_utils from '../utils/text';
 import { Col, Line } from '../types';
@@ -28,15 +27,44 @@ export type LineProps = {
 // also not including @ for marks
 const word_boundary_chars = '\t\r\n ,!()"\'*+\\;<>\\[\\]`{}|';
 
+// Compiled once at module load instead of once per rendered line.
+const wordRegex = new RegExp('([^' + word_boundary_chars + ']+)');
+
 export default class LineComponent extends React.Component<LineProps, {}> {
 
   // constructor(props: LineProps) {
   //   super(props);
   // }
 
+  // Bound per-column click handlers, cached so re-rendering a line does not
+  // allocate a fresh bound function per character.
+  private charClickHandlers: Map<number, (e: Event) => void> = new Map();
+
+  private charClickSource: ((col: Col, e: Event) => void) | undefined = undefined;
+
+  private getCharClick(column: Col): ((e: Event) => void) | undefined {
+    const source = this.props.onCharClick;
+    if (source === undefined) {
+      return undefined;
+    }
+    if (source !== this.charClickSource) {
+      this.charClickSource = source;
+      this.charClickHandlers.clear();
+    }
+    const cached = this.charClickHandlers.get(column);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const handler = source.bind(this, column);
+    this.charClickHandlers.set(column, handler);
+    return handler;
+  }
+
   public render() {
     const cursorBetween: boolean = this.props.cursorBetween || false;
-    const lineData = _.cloneDeep(this.props.lineData);
+    // A Line is an array of single-character strings: copying is only needed
+    // when appending the end-of-line cursor below (never mutate props).
+    let lineData = this.props.lineData;
     const cursors = this.props.cursors || {};
     const highlights = this.props.highlights || {};
     const accents = this.props.accents || {};
@@ -46,7 +74,7 @@ export default class LineComponent extends React.Component<LineProps, {}> {
 
     // add cursor if at end
     if (lineData.length in cursors) {
-      lineData.push(cursorChar);
+      lineData = lineData.concat(cursorChar);
     }
 
     if (lineData.length === 0) {
@@ -74,19 +102,29 @@ export default class LineComponent extends React.Component<LineProps, {}> {
         const char_info = token.info[i];
         const classes = Object.keys(char_info.renderOptions.classes);
 
-        const style: React.CSSProperties = char_info.renderOptions.style || {};
-        if (char_info.highlight) {
-          Object.assign(style, this.props.highlightStyle);
-        }
-        if (char_info.accent) {
-          Object.assign(style, this.props.accentStyle);
+        // Plain characters carry no styling: only allocate a merged style
+        // object when a highlight, an accent, or the cursor touches this
+        // character.
+        const isCursorChar = char_info.cursor && !cursorBetween;
+        let style = char_info.renderOptions.style;
+        if (char_info.highlight || char_info.accent || isCursorChar) {
+          const merged: React.CSSProperties = Object.assign({}, style || {});
+          if (char_info.highlight) {
+            Object.assign(merged, this.props.highlightStyle);
+          }
+          if (char_info.accent) {
+            Object.assign(merged, this.props.accentStyle);
+          }
+          if (isCursorChar) {
+            Object.assign(merged, this.props.cursorStyle);
+          }
+          style = merged;
         }
         if (char_info.cursor) {
           if (cursorBetween) {
             emit(cursorBetweenDiv(token.index + i));
           } else {
             classes.push('cursor');
-            Object.assign(style, this.props.cursorStyle);
           }
         }
 
@@ -103,7 +141,7 @@ export default class LineComponent extends React.Component<LineProps, {}> {
           if (char_info.renderOptions.onClick !== undefined) {
             onClick = char_info.renderOptions.onClick;
           } else if (this.props.onCharClick) {
-            onClick = this.props.onCharClick.bind(this, column);
+            onClick = this.getCharClick(column);
           }
         }
         const divType = char_info.renderOptions.divType || 'span';
@@ -113,7 +151,7 @@ export default class LineComponent extends React.Component<LineProps, {}> {
             {
               style: style,
               key: `default-${column}`,
-              className: classes.join(' '),
+              className: classes.length > 0 ? classes.join(' ') : '',
               onClick: onClick,
               href: href,
               target: target
@@ -141,20 +179,28 @@ export default class LineComponent extends React.Component<LineProps, {}> {
           throw new Error('Expected matched newline with info of length 1');
         }
         const char_info = token.info[0];
-        const style: React.CSSProperties = char_info.renderOptions.style || {};
         const classes = Object.keys(char_info.renderOptions.classes);
-        if (char_info.highlight) {
-          Object.assign(style, this.props.highlightStyle);
-        }
-        if (char_info.accent) {
-          Object.assign(style, this.props.accentStyle);
+        // Same lazy styling as the DefaultTokenizer below.
+        const isCursorChar = char_info.cursor && !cursorBetween;
+        let style = char_info.renderOptions.style;
+        if (char_info.highlight || char_info.accent || isCursorChar) {
+          const merged: React.CSSProperties = Object.assign({}, style || {});
+          if (char_info.highlight) {
+            Object.assign(merged, this.props.highlightStyle);
+          }
+          if (char_info.accent) {
+            Object.assign(merged, this.props.accentStyle);
+          }
+          if (isCursorChar) {
+            Object.assign(merged, this.props.cursorStyle);
+          }
+          style = merged;
         }
         if (char_info.cursor) {
           if (cursorBetween) {
             emit(cursorBetweenDiv(token.index));
           } else {
             classes.push('cursor');
-            Object.assign(style, this.props.cursorStyle);
             emit(React.createElement(
               'span',
               {
@@ -172,7 +218,7 @@ export default class LineComponent extends React.Component<LineProps, {}> {
           'div',
           {
             key: `newline-${token.index}`,
-            className: classes.join(' '),
+            className: classes.length > 0 ? classes.join(' ') : '',
             onClick: undefined,
           } as React.DOMAttributes<any>,
           '' as React.ReactNode
@@ -202,7 +248,7 @@ export default class LineComponent extends React.Component<LineProps, {}> {
     }));
 
     const WordTokenizer: PartialTokenizer = RegexTokenizerSplitter(
-      new RegExp('([^' + word_boundary_chars + ']+)'),
+      wordRegex,
       wordHook.partial_fn
     );
 

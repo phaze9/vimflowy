@@ -2,6 +2,10 @@ import * as errors from '../../shared/utils/errors';
 
 import { Row, SerializedPath } from './types';
 
+// Paths are immutable, so the ancestry array of a path can be shared between
+// calls. Callers must treat the result as read-only.
+const ancestryCache = new WeakMap<Path, SerializedPath>();
+
 // represents a tree-traversal starting from the root going down
 // should be immutable
 export default class Path {
@@ -17,11 +21,13 @@ export default class Path {
   }
 
   public static loadFromAncestry(ancestry: SerializedPath): Path {
-    if (ancestry.length === 0) {
+    // consume a copy: callers may hand us a cached, shared array
+    const remaining: SerializedPath = ancestry.slice();
+    if (remaining.length === 0) {
       return Path.root();
     }
-    const row: Row = ancestry.pop() as Row;
-    const parent = Path.loadFromAncestry(ancestry);
+    const row: Row = remaining.pop() as Row;
+    const parent = Path.loadFromAncestry(remaining);
     return parent.child(row);
   }
 
@@ -36,11 +42,18 @@ export default class Path {
 
   // gets a list of IDs
   public getAncestry(): SerializedPath {
-    if (this.parent == null) { // i.e. (this.isRoot())
-      return [];
+    const cached = ancestryCache.get(this);
+    if (cached !== undefined) {
+      return cached;
     }
-    const ancestors = this.parent.getAncestry();
-    ancestors.push(this.row);
+    let ancestors: SerializedPath;
+    if (this.parent == null) { // i.e. (this.isRoot())
+      ancestors = [];
+    } else {
+      // concat, not push: the parent's cached array must stay intact
+      ancestors = this.parent.getAncestry().concat(this.row);
+    }
+    ancestryCache.set(this, ancestors);
     return ancestors;
   }
 

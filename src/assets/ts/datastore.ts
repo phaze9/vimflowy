@@ -70,6 +70,13 @@ export class ClientStore {
   private backend: SynchronousDataBackend;
   private cache: {[key: string]: any} = {};
   private use_cache: boolean = true;
+  // bumped on every write, so derived values (theme signature) can be cached
+  // without polling the backend
+  private settingsVersion: number = 0;
+
+  private themeSigKey: string = '';
+
+  private themeSigValue: string = '';
 
   constructor(backend: SynchronousDataBackend, docname = '') {
     this.backend = backend;
@@ -105,6 +112,7 @@ export class ClientStore {
   }
 
   private _set(key: string, value: any): void {
+    this.settingsVersion += 1;
     if (this.use_cache) {
       this.cache[key] = value;
     }
@@ -160,6 +168,30 @@ export class ClientStore {
       this._set('settings:themeMode', 'custom');
     }
     this._set(this._settingKey_(setting), value);
+  }
+
+  // Signature of every rendered color, used by blocks to skip unrelated
+  // renders. Computing it touches every theme key, so cache the result; the
+  // cache key tracks writes, the theme mode, and the live OS preference
+  // (auto mode re-reads matchMedia on every call, like getClientSetting).
+  public getThemeSignature(): string {
+    const mode = this.getClientSetting('themeMode');
+    const dark = mode === 'dark' || (mode === 'auto' && prefersDarkTheme());
+    const cacheKey = `${this.settingsVersion}|${mode}|${dark}`;
+    if (cacheKey === this.themeSigKey) {
+      return this.themeSigValue;
+    }
+    const keys = Object.keys(defaultTheme) as Array<keyof Theme>;
+    let signature: string;
+    if (mode === 'custom') {
+      signature = keys.map((key) => String(this._get(this._settingKey_(key), default_client_settings[key]))).join(',');
+    } else {
+      const palette = dark ? themes.Dark : themes.Default;
+      signature = keys.map((key) => String(palette[key])).join(',');
+    }
+    this.themeSigKey = cacheKey;
+    this.themeSigValue = signature;
+    return signature;
   }
 
   public getDocSetting<S extends LocalDocSetting>(setting: S): LocalDocSettings[S] {

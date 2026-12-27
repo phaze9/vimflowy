@@ -85,6 +85,36 @@ update flow. This refreshes cached plugin data and replaces the cached row so
 its rendering can be invalidated. Render hooks on unchanged inactive siblings
 may be skipped; they should not depend on being called for every keypress.
 
+## Per-render allocation cuts
+
+Character rendering used to allocate heavily even for rows whose content had
+not semantically changed:
+
+- Every rendered character got a fresh style object, even plain characters
+  with no highlight, accent, or cursor. Styles are now merged lazily, only
+  for characters that actually carry one.
+- Every character re-bound a fresh click handler per render. `RowComponent`
+  now keeps its `onClick`/`onCharClick` identities stable across prop
+  updates (rebuilt only when the wrapped handler or path changes), and
+  `LineComponent` caches bound per-column handlers, clearing them when the
+  source handler changes.
+- The word-splitting regex was recompiled per rendered line; it is now a
+  module-level constant.
+- `themeSignature` walked every theme key through `ClientStore` on every
+  `shouldComponentUpdate` and render. The signature is now computed and
+  cached on `ClientStore`, keyed on a write counter, the theme mode, and the
+  live OS dark preference (so `auto` mode still repaints when the OS flips);
+  `themeSignature` delegates to it.
+- `Path.getAncestry` rebuilt the ancestry array on every call (43 call sites,
+  including one `JSON.stringify` per bullet per render). Ancestries are now
+  cached per immutable Path in a WeakMap; `loadFromAncestry` copies its input
+  before consuming it so cached arrays are never mutated.
+- `LineComponent` no longer deep-clones the line array; it copies only when
+  appending the end-of-line cursor character.
+
+Session render profiling (`profileRender` in `session.tsx`) now defaults to
+off.
+
 ## Validation and remaining costs
 
 [Rendering regression tests](../test/tests/render_performance.ts) exercise
@@ -98,7 +128,12 @@ in [line_repaint.ts](../test/tests/line_repaint.ts).
 Validation on Node 22.22.2 on 2026-11-29 passed `npm run verify` (TSLint,
 TypeScript, and 279 Mocha tests), ESLint on changed source/test files, and
 `git diff --check`. `CI=true npm run build` succeeded with six Firebase Auth
-synthetic-source-map warnings.
+synthetic-source-map warnings. Re-validated on 2026-12-27 after the
+allocation cuts above: `npm run verify` passed with 287 Mocha tests (new
+cases in [path.ts](../test/tests/path.ts) cover ancestry caching and
+`loadFromAncestry` non-mutation; a new case in
+[themes.ts](../test/tests/themes.ts) covers signature caching and
+invalidation), plus ESLint and `git diff --check`.
 
 Element reuse is a structural regression check, not a measured browser speedup.
 Browser frame rate, layout time, and input latency have not been measured.
