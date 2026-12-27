@@ -27,11 +27,6 @@ export class RowComponent extends React.Component<RowProps, {}> {
   private onClick: (() => void) | undefined = undefined;
   private onCharClick: ((column: Col, e: Event) => void) | undefined = undefined;
 
-  constructor(props: RowProps) {
-    super(props);
-    this.init(props);
-  }
-
   // Identity of the props the DOM handlers below wrap. Handlers are only
   // rebuilt when what they wrap actually changes: stable identities let
   // LineComponent cache per-column click bindings across re-renders instead
@@ -41,6 +36,11 @@ export class RowComponent extends React.Component<RowProps, {}> {
   private boundOnCharClick: ((path: Path, column: Col, e: Event) => void) | undefined = undefined;
 
   private boundPath: Path | undefined = undefined;
+
+  constructor(props: RowProps) {
+    super(props);
+    this.init(props);
+  }
 
   private init(props: RowProps) {
     const pathUnchanged = this.boundPath !== undefined && props.path.is(this.boundPath);
