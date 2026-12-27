@@ -14,7 +14,7 @@
         "ajv": "^8.18.0",
         "express": "^4.16.4",
         "file-saver": "^2.0.5",
-        "firebase": "^8.2.1",
+        "firebase": "^8.10.1",
         "font-awesome": "^4.7.0",
         "jquery": "^3.5.1",
         "katex": "^0.12.0",
